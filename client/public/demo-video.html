@@ -1,0 +1,459 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LedgerLens — 60s Product Demo</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0B0F14;
+      --card: #141B24;
+      --border: #243041;
+      --green: #2EE6A6;
+      --purple: #7C6CFF;
+      --warn: #FFB020;
+      --danger: #FF5C6C;
+      --text: #F4F7FA;
+      --muted: #93A1B3;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #05070A;
+      color: var(--text);
+      font-family: 'Inter', sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+    }
+    .stage-wrap {
+      width: 100%;
+      max-width: 1280px;
+      aspect-ratio: 16 / 9;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+      position: relative;
+      box-shadow: 0 24px 80px rgba(0,0,0,0.65);
+    }
+    .lens-bg {
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(circle at 20% 20%, rgba(46, 230, 166, 0.12), transparent 50%),
+        radial-gradient(circle at 80% 80%, rgba(124, 108, 255, 0.14), transparent 50%);
+      pointer-events: none;
+    }
+    .scene {
+      position: absolute;
+      inset: 0;
+      padding: 4% 5% 12%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      transform: scale(1.03);
+      transition: opacity 0.6s ease, transform 0.8s ease;
+      pointer-events: none;
+    }
+    .scene.active {
+      opacity: 1;
+      transform: scale(1);
+      pointer-events: auto;
+    }
+    h1, h2 {
+      font-family: 'Space Grotesk', sans-serif;
+      letter-spacing: -0.02em;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--green);
+      margin-bottom: 14px;
+    }
+    .badge.purple { color: var(--purple); border-color: rgba(124,108,255,0.4); }
+    .badge.warn { color: var(--warn); border-color: rgba(255,176,32,0.4); }
+
+    /* Problem cards */
+    .messy-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 20px;
+      width: 100%;
+      max-width: 960px;
+      margin-top: 24px;
+    }
+    .messy-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+      animation: floatCard 3s ease-in-out infinite;
+    }
+    .messy-card:nth-child(2) { animation-delay: 0.4s; border-color: rgba(255,176,32,0.5); }
+    .messy-card:nth-child(3) { animation-delay: 0.8s; border-color: rgba(255,92,108,0.5); }
+    @keyframes floatCard {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+
+    /* Real screenshot frames */
+    .screen-frame {
+      position: relative;
+      border-radius: 16px;
+      border: 2px solid var(--border);
+      overflow: hidden;
+      background: #080B0F;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.55);
+      max-height: 68vh;
+    }
+    .screen-frame img {
+      display: block;
+      max-height: 52vh;
+      width: auto;
+      max-width: 100%;
+      object-fit: contain;
+      animation: slowZoom 9s ease-in-out infinite alternate;
+    }
+    @keyframes slowZoom {
+      from { transform: scale(1); }
+      to { transform: scale(1.045); }
+    }
+
+    .phone-frame {
+      border: 4px solid #243041;
+      border-radius: 28px;
+      padding: 8px;
+      background: #0B0F14;
+      position: relative;
+      box-shadow: 0 24px 64px rgba(46, 230, 166, 0.14);
+    }
+    .phone-frame img {
+      max-height: 54vh;
+      border-radius: 20px;
+    }
+
+    /* Tap highlight ring */
+    .tap-ring {
+      position: absolute;
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      border: 3px solid var(--green);
+      background: rgba(46, 230, 166, 0.2);
+      animation: tapPulse 1.6s ease-out infinite;
+      pointer-events: none;
+    }
+    @keyframes tapPulse {
+      0% { transform: scale(0.7); opacity: 1; }
+      100% { transform: scale(1.7); opacity: 0; }
+    }
+
+    /* Scan line */
+    .scan-line {
+      position: absolute;
+      left: 0; right: 0;
+      height: 3px;
+      background: var(--green);
+      box-shadow: 0 0 18px var(--green);
+      animation: scanSweep 2.4s ease-in-out infinite;
+      pointer-events: none;
+    }
+    @keyframes scanSweep {
+      0% { top: 8%; opacity: 0.2; }
+      50% { top: 88%; opacity: 1; }
+      100% { top: 8%; opacity: 0.2; }
+    }
+
+    /* Waveform */
+    .wave {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      height: 48px;
+      margin: 18px 0;
+    }
+    .wave span {
+      width: 8px;
+      height: 40px;
+      border-radius: 99px;
+      background: var(--green);
+      animation: waveBar 0.8s ease-in-out infinite;
+    }
+    .wave span:nth-child(even) { background: var(--purple); }
+    .wave span:nth-child(2) { animation-delay: 0.1s; }
+    .wave span:nth-child(3) { animation-delay: 0.2s; }
+    .wave span:nth-child(4) { animation-delay: 0.3s; }
+    .wave span:nth-child(5) { animation-delay: 0.4s; }
+    .wave span:nth-child(6) { animation-delay: 0.5s; }
+    @keyframes waveBar {
+      0%, 100% { transform: scaleY(0.3); }
+      50% { transform: scaleY(1); }
+    }
+
+    /* Captions */
+    .caption-bar {
+      position: absolute;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(92%, 980px);
+      background: rgba(11, 15, 20, 0.9);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 24px;
+      text-align: center;
+      font-size: clamp(16px, 2vw, 24px);
+      font-weight: 600;
+      color: var(--text);
+      box-shadow: 0 12px 32px rgba(0,0,0,0.6);
+      z-index: 10;
+    }
+    .progress-track {
+      position: absolute;
+      bottom: 0; left: 0; right: 0;
+      height: 5px;
+      background: var(--border);
+      z-index: 12;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--green), var(--purple));
+      transition: width 0.2s linear;
+    }
+    .controls {
+      margin-top: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .btn {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 16px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn.primary {
+      background: var(--green);
+      color: #0B0F14;
+      border-color: var(--green);
+    }
+  </style>
+</head>
+<body>
+  <div class="stage-wrap" id="stage">
+    <div class="lens-bg"></div>
+
+    <!-- 0-10s Problem -->
+    <section class="scene active" data-start="0" data-end="10" data-voice="Many small shops juggle notebooks, guess their stock, and chase unpaid dues.">
+      <div class="badge warn">01 · THE DAILY STRUGGLE</div>
+      <h1 style="font-size: clamp(28px, 4vw, 52px); text-align: center;">Busy Shop. Messy Ledger.</h1>
+      <div class="messy-grid">
+        <div class="messy-card">
+          <div style="color: var(--muted); font-size: 13px;">PAPER NOTEBOOK</div>
+          <div style="font-size: 22px; font-weight: 700; margin-top: 8px;">Lost Khata Entries</div>
+          <p style="color: var(--muted); font-size: 14px; margin-top: 8px;">Handwritten bills &amp; forgotten udhaar balances.</p>
+        </div>
+        <div class="messy-card">
+          <div style="color: var(--warn); font-size: 13px;">SHELF GUESSWORK</div>
+          <div style="font-size: 22px; font-weight: 700; margin-top: 8px;">Surprise Stockouts</div>
+          <p style="color: var(--muted); font-size: 14px; margin-top: 8px;">Milk &amp; bread run out before the morning rush.</p>
+        </div>
+        <div class="messy-card">
+          <div style="color: var(--danger); font-size: 13px;">PENDING DUES</div>
+          <div style="font-size: 22px; font-weight: 700; margin-top: 8px;">Chasing Payments</div>
+          <p style="color: var(--muted); font-size: 14px; margin-top: 8px;">Cash locked in overdue customer credit.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 10-16s Solution -->
+    <section class="scene" data-start="10" data-end="16" data-voice="Meet LedgerLens. See your business clearly.">
+      <div class="badge">02 · MEET LEDGERLENS (SAMPLE DATA)</div>
+      <h1 style="font-size: clamp(26px, 3.4vw, 44px); margin-bottom: 14px;">See Your Business Clearly</h1>
+      <div class="screen-frame">
+        <img src="/demo/dashboard.png" alt="LedgerLens Dashboard" />
+      </div>
+    </section>
+
+    <!-- 16-26s Shelf Scan on phone view -->
+    <section class="scene" data-start="16" data-end="26" data-voice="Take a photo, check the detected stock, and save it.">
+      <div class="badge">03 · SHELF SCAN ON PHONE (SAMPLE DATA)</div>
+      <div class="phone-frame">
+        <img src="/demo/phone-scan.png" alt="LedgerLens Phone Shelf Scan" />
+        <div class="scan-line"></div>
+        <div class="tap-ring" style="bottom: 18%; left: 46%;"></div>
+      </div>
+    </section>
+
+    <!-- 26-35s Voice Billing -->
+    <section class="scene" data-start="26" data-end="35" data-voice="Speak a sale. Confirm the bill, and stock updates.">
+      <div class="badge purple">04 · VOICE BILLING (SAMPLE DATA)</div>
+      <h2 style="font-size: clamp(24px, 3vw, 38px);">“2 Maggi, 1 Parle-G, Ramesh ko udhaar”</h2>
+      <div class="wave"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+      <div style="background: var(--card); border: 1px solid var(--green); border-radius: 16px; padding: 20px 28px; width: min(90%, 540px);">
+        <div style="display:flex; justify-content:space-between; font-weight:700; margin-bottom:10px;">
+          <span>Receipt Preview</span><span style="color:var(--green);">₹65 · UDHAAR</span>
+        </div>
+        <div style="font-size:14px; color:var(--muted); display:flex; justify-content:space-between;"><span>2× Maggi 70g</span><span>₹28</span></div>
+        <div style="font-size:14px; color:var(--muted); display:flex; justify-content:space-between; margin-top:4px;"><span>1× Parle-G 100g</span><span>₹10</span></div>
+        <div style="font-size:14px; color:var(--muted); display:flex; justify-content:space-between; margin-top:4px;"><span>1× Amul Milk 500ml</span><span>₹27</span></div>
+      </div>
+    </section>
+
+    <!-- 35-45s Low stock & Bazaar status -->
+    <section class="scene" data-start="35" data-end="45" data-voice="Running low? Track stock and supplier rates. Quote Battle in Bazaar is coming soon.">
+      <div class="badge warn">05 · LOW STOCK &amp; PRICE WATCH (QUOTE BATTLE: COMING SOON)</div>
+      <div class="screen-frame">
+        <img src="/demo/price-watch.png" alt="Low stock and Price Watch" />
+        <div class="tap-ring" style="top: 32%; right: 16%;"></div>
+      </div>
+    </section>
+
+    <!-- 45-53s AI Boardroom & Poster Studio -->
+    <section class="scene" data-start="45" data-end="53" data-voice="Test an offer with your AI Boardroom, then create the poster.">
+      <div class="badge purple">06 · AI BOARDROOM → POSTER STUDIO (SAMPLE DATA)</div>
+      <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 18px; width: 100%; max-width: 1060px;">
+        <div class="screen-frame"><img src="/demo/boardroom.png" alt="AI Boardroom" /></div>
+        <div class="screen-frame"><img src="/demo/poster.png" alt="Poster Studio" /></div>
+      </div>
+    </section>
+
+    <!-- 53-60s Closing -->
+    <section class="scene" data-start="53" data-end="60" data-voice="LedgerLens helps local businesses decide and grow. Scan it. Say it. Grow it.">
+      <div style="width: 92px; height: 92px; border-radius: 24px; background: rgba(46,230,166,0.15); border: 2px solid var(--green); display:flex; align-items:center; justify-content:center; margin-bottom: 20px;">
+        <div style="width: 36px; height: 36px; border-radius: 50%; border: 4px solid var(--green);"></div>
+      </div>
+      <h1 style="font-size: clamp(32px, 4.6vw, 60px);">LedgerLens</h1>
+      <p style="font-size: clamp(18px, 2.2vw, 28px); color: var(--green); font-weight: 700; margin-top: 10px;">
+        Scan it. Say it. Grow it.
+      </p>
+    </section>
+
+    <div class="caption-bar" id="caption">Many small shops juggle notebooks, guess their stock, and chase unpaid dues.</div>
+    <div class="progress-track"><div class="progress-fill" id="progress"></div></div>
+  </div>
+
+  <div class="controls">
+    <button class="btn primary" id="toggleBtn">Pause</button>
+    <button class="btn" id="restartBtn">Restart (00:00)</button>
+    <button class="btn" id="audioBtn">Enable Voice + Soft Music</button>
+    <span id="timer">00:00 / 01:00</span>
+    <span>Tip: Press F11 / Fullscreen and screen-record at 1920×1080.</span>
+  </div>
+
+  <script>
+    const TOTAL = 60;
+    const scenes = Array.from(document.querySelectorAll('.scene'));
+    const captionEl = document.getElementById('caption');
+    const progressEl = document.getElementById('progress');
+    const timerEl = document.getElementById('timer');
+    const toggleBtn = document.getElementById('toggleBtn');
+    const restartBtn = document.getElementById('restartBtn');
+    const audioBtn = document.getElementById('audioBtn');
+
+    let elapsed = 0;
+    let playing = true;
+    let audioEnabled = false;
+    let lastSceneIdx = -1;
+    let audioCtx = null;
+    let osc1 = null;
+
+    function fmt(s) {
+      const sec = Math.min(60, Math.floor(s));
+      return `00:${String(sec).padStart(2, '0')}`;
+    }
+
+    function speak(text) {
+      if (!audioEnabled || !('speechSynthesis' in window)) return;
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.rate = 0.98;
+      window.speechSynthesis.speak(u);
+    }
+
+    function startAmbientMusic() {
+      try {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        osc1 = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc1.type = 'sine';
+        osc1.frequency.value = 196; // soft G3 pad
+        gain.gain.value = 0.025;
+        osc1.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc1.start();
+      } catch {}
+    }
+
+    audioBtn.onclick = () => {
+      audioEnabled = !audioEnabled;
+      audioBtn.textContent = audioEnabled ? 'Voice + Music: ON' : 'Enable Voice + Soft Music';
+      if (audioEnabled) {
+        startAmbientMusic();
+        if (lastSceneIdx >= 0) speak(scenes[lastSceneIdx].dataset.voice);
+      } else {
+        window.speechSynthesis?.cancel();
+        osc1?.stop();
+      }
+    };
+
+    toggleBtn.onclick = () => {
+      playing = !playing;
+      toggleBtn.textContent = playing ? 'Pause' : 'Play';
+    };
+
+    restartBtn.onclick = () => {
+      elapsed = 0;
+      lastSceneIdx = -1;
+      playing = true;
+      toggleBtn.textContent = 'Pause';
+    };
+
+    setInterval(() => {
+      if (!playing) return;
+      elapsed += 0.1;
+      if (elapsed >= TOTAL) {
+        elapsed = TOTAL;
+        playing = false;
+        toggleBtn.textContent = 'Replay';
+      }
+
+      progressEl.style.width = `${(elapsed / TOTAL) * 100}%`;
+      timerEl.textContent = `${fmt(elapsed)} / 01:00`;
+
+      const idx = scenes.findIndex((s) => elapsed >= Number(s.dataset.start) && elapsed < Number(s.dataset.end));
+      const activeIdx = idx === -1 ? scenes.length - 1 : idx;
+
+      if (activeIdx !== lastSceneIdx) {
+        lastSceneIdx = activeIdx;
+        scenes.forEach((s, i) => s.classList.toggle('active', i === activeIdx));
+        const line = scenes[activeIdx].dataset.voice;
+        captionEl.textContent = line;
+        speak(line);
+      }
+    }, 100);
+  </script>
+</body>
+</html>
