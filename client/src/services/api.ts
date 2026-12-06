@@ -2,6 +2,8 @@ import type {
   BoardroomResult,
   BriefingResult,
   HealthScoreResult,
+  InvoiceLineItem,
+  InvoiceScanDraft,
   MatchedBill,
   PaymentStatus,
   PosterRequest,
@@ -10,6 +12,7 @@ import type {
   SaleItem,
   ShelfScanItem,
   ShopSnapshot,
+  SupplierInvoice,
   VoiceBillParse,
 } from '@biztwin/shared';
 
@@ -133,4 +136,86 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     }),
+
+  invoiceScan: (payload: {
+    imageBase64?: string;
+    mimeType?: string;
+    demoMode: boolean;
+  }) =>
+    requestJson<InvoiceScanDraft>('/api/ai/invoice-scan', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  confirmInvoice: (payload: {
+    supplierName: string;
+    invoiceNumber: string;
+    invoiceDate: string;
+    items: InvoiceLineItem[];
+    subtotal: number;
+    taxTotal: number;
+    total: number;
+  }) =>
+    requestJson<{
+      invoice: SupplierInvoice;
+      snapshot: ShopSnapshot;
+      health: HealthScoreResult;
+    }>('/api/data/invoices/confirm', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  setPriceAlertThreshold: (pct: number) =>
+    requestJson<{ snapshot: ShopSnapshot; health: HealthScoreResult }>(
+      '/api/data/price-watch/threshold',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pct }),
+      }
+    ),
+
+  updateProductExpiry: (
+    productId: string,
+    patch: { expiryDate?: string | null; batchNumber?: string | null; removedFromSale?: boolean }
+  ) =>
+    requestJson<{ snapshot: ShopSnapshot; health: HealthScoreResult }>(
+      `/api/data/products/${productId}/expiry`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      }
+    ),
+
+  readExpiryPhoto: (payload: {
+    imageBase64?: string;
+    mimeType?: string;
+    demoMode: boolean;
+  }) =>
+    requestJson<{
+      expiryDate: string;
+      batchNumber: string;
+      usedFallback?: boolean;
+      fallbackReason?: string;
+    }>('/api/ai/expiry-read', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  recordCustomerLedger: (
+    customerId: string,
+    payload: { type: 'credit' | 'payment'; amount: number; dueDate?: string | null; note?: string }
+  ) =>
+    requestJson<{ snapshot: ShopSnapshot; health: HealthScoreResult }>(
+      `/api/data/customers/${customerId}/ledger`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      }
+    ),
 };

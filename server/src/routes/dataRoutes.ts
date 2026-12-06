@@ -143,3 +143,97 @@ dataRoutes.post('/reviews', async (req, res) => {
     res.status(500).json({ error: 'Failed to add review' });
   }
 });
+
+dataRoutes.post('/invoices/confirm', async (req, res) => {
+  try {
+    const { supplierName, invoiceNumber, invoiceDate, items, subtotal, taxTotal, total } =
+      req.body || {};
+    if (!supplierName || !Array.isArray(items) || items.length === 0) {
+      res.status(400).json({ error: 'Supplier name and invoice items are required' });
+      return;
+    }
+    const result = await dataService.confirmInvoice({
+      supplierName,
+      invoiceNumber: invoiceNumber || `INV-${Date.now()}`,
+      invoiceDate: invoiceDate || new Date().toISOString().slice(0, 10),
+      items,
+      subtotal: Number(subtotal) || 0,
+      taxTotal: Number(taxTotal) || 0,
+      total: Number(total) || 0,
+    });
+    const health = calculateHealthScore(
+      result.snapshot.products,
+      result.snapshot.sales,
+      result.snapshot.customers,
+      result.snapshot.reviews
+    );
+    res.json({ invoice: result.invoice, snapshot: result.snapshot, health });
+  } catch (err) {
+    console.error('Error confirming invoice:', err);
+    res.status(500).json({ error: 'Failed to confirm invoice' });
+  }
+});
+
+dataRoutes.post('/price-watch/threshold', async (req, res) => {
+  try {
+    const pct = Number(req.body?.pct || 10);
+    const snapshot = await dataService.setPriceAlertThreshold(pct);
+    const health = calculateHealthScore(
+      snapshot.products,
+      snapshot.sales,
+      snapshot.customers,
+      snapshot.reviews
+    );
+    res.json({ snapshot, health });
+  } catch (err) {
+    console.error('Error updating price threshold:', err);
+    res.status(500).json({ error: 'Failed to update threshold' });
+  }
+});
+
+dataRoutes.post('/products/:id/expiry', async (req, res) => {
+  try {
+    const { expiryDate, batchNumber, removedFromSale } = req.body || {};
+    const snapshot = await dataService.updateProductExpiry(req.params.id, {
+      expiryDate,
+      batchNumber,
+      removedFromSale,
+    });
+    const health = calculateHealthScore(
+      snapshot.products,
+      snapshot.sales,
+      snapshot.customers,
+      snapshot.reviews
+    );
+    res.json({ snapshot, health });
+  } catch (err) {
+    console.error('Error updating product expiry:', err);
+    res.status(500).json({ error: 'Failed to update product expiry' });
+  }
+});
+
+dataRoutes.post('/customers/:id/ledger', async (req, res) => {
+  try {
+    const { type, amount, dueDate, note } = req.body || {};
+    if (!type || !['credit', 'payment'].includes(type)) {
+      res.status(400).json({ error: 'Valid type (credit|payment) is required' });
+      return;
+    }
+    const snapshot = await dataService.recordCustomerCreditOrPayment(req.params.id, {
+      type,
+      amount: Number(amount || 0),
+      dueDate,
+      note,
+    });
+    const health = calculateHealthScore(
+      snapshot.products,
+      snapshot.sales,
+      snapshot.customers,
+      snapshot.reviews
+    );
+    res.json({ snapshot, health });
+  } catch (err) {
+    console.error('Error updating customer ledger:', err);
+    res.status(500).json({ error: 'Failed to update credit book' });
+  }
+});

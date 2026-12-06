@@ -1,30 +1,20 @@
 import React, { useState } from 'react';
 import {
   Camera,
-  Upload,
   CheckCircle2,
   AlertTriangle,
-  Sparkles,
   ArrowRight,
   ShieldCheck,
+  ScanLine,
 } from 'lucide-react';
 import type { ShelfScanItem } from '@biztwin/shared';
 import { useBizTwin } from '../../context/BizTwinContext';
 import { api } from '../../services/api';
+import { InvoiceScanPanel } from './InvoiceScanPanel';
+import { CameraCaptureCard, type CapturedPhoto } from '../Common/CameraCaptureCard';
 
-function createSampleShelfDataUrl(): string {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360">
-    <rect width="640" height="360" fill="#fef3c7"/>
-    <rect x="20" y="150" width="600" height="14" fill="#92400e"/>
-    <rect x="20" y="310" width="600" height="14" fill="#92400e"/>
-    <rect x="45" y="70" width="75" height="80" rx="8" fill="#eab308"/><text x="82" y="115" text-anchor="middle" font-family="sans-serif" font-size="14" font-weight="bold" fill="#1f2937">Maggi</text>
-    <rect x="135" y="70" width="75" height="80" rx="8" fill="#eab308"/><text x="172" y="115" text-anchor="middle" font-family="sans-serif" font-size="14" font-weight="bold" fill="#1f2937">Maggi</text>
-    <rect x="240" y="80" width="85" height="70" rx="8" fill="#f59e0b"/><text x="282" y="120" text-anchor="middle" font-family="sans-serif" font-size="14" font-weight="bold" fill="#1f2937">Parle-G</text>
-    <rect x="355" y="55" width="70" height="95" rx="8" fill="#2563eb"/><text x="390" y="108" text-anchor="middle" font-family="sans-serif" font-size="13" font-weight="bold" fill="#fff">Amul Milk</text>
-    <rect x="455" y="65" width="85" height="85" rx="8" fill="#dc2626"/><text x="497" y="112" text-anchor="middle" font-family="sans-serif" font-size="14" font-weight="bold" fill="#fff">Lays</text>
-    <text x="320" y="235" text-anchor="middle" font-family="sans-serif" font-size="18" font-weight="bold" fill="#78350f">Sample Kirana Shelf Photo</text>
-  </svg>`;
-  return `data:image/svg+xml;base64,${btoa(svg)}`;
+interface MergedShelfItem extends ShelfScanItem {
+  possibleDuplicate?: boolean;
 }
 
 export const ShelfScanZone: React.FC = () => {
@@ -38,52 +28,88 @@ export const ShelfScanZone: React.FC = () => {
     setActiveZone,
   } = useBizTwin();
 
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [mode, setMode] = useState<'shelf' | 'invoice'>('shelf');
   const [scanning, setScanning] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [items, setItems] = useState<ShelfScanItem[]>([]);
+  const [scanError, setScanError] = useState<string | null>(null);
+  const [items, setItems] = useState<MergedShelfItem[]>([]);
   const [fallbackNotice, setFallbackNotice] = useState<string | null>(null);
   const [confirmed, setConfirmed] = useState(false);
 
   if (!snapshot) return null;
 
-  const runScan = async (imageBase64?: string, mimeType?: string) => {
+  const mergeScanResults = (batches: ShelfScanItem[][]): MergedShelfItem[] => {
+    const merged: MergedShelfItem[] = [];
+    const seenIds = new Set<string>();
+    const seenNames = new Set<string>();
+
+    for (const batch of batches) {
+      for (const item of batch) {
+        const keyId = item.matchedProductId || '';
+        const keyName = item.name.trim().toLowerCase();
+        const isDup =
+          (keyId && seenIds.has(keyId)) || (!keyId && seenNames.has(keyName));
+        if (keyId) seenIds.add(keyId);
+        seenNames.add(keyName);
+        merged.push({ ...item, possibleDuplicate: Boolean(isDup) });
+      }
+    }
+    return merged;
+  };
+
+  const handleAnalyzePhotos = async (photos: CapturedPhoto[]) => {
+    if (!navigator.onLine && !demoMode) {
+      setScanError('You are offline. AI shelf analysis needs internet.');
+      return;
+    }
     setScanning(true);
     setConfirmed(false);
+    setScanError(null);
     setFallbackNotice(null);
     try {
-      const res = await api.shelfScan({ imageBase64, mimeType, demoMode });
-      setItems(res.items);
-      if (res.usedFallback && res.fallbackReason) {
-        setFallbackNotice(res.fallbackReason);
+      const batches: ShelfScanItem[][] = [];
+      let anyFallback: string | undefined;
+
+      for (const photo of photos) {
+        const res = await api.shelfScan({
+          imageBase64: photo.processedUrl,
+          mimeType: photo.mimeType,
+          demoMode,
+        });
+        batches.push(res.items);
+        if (res.usedFallback && res.fallbackReason) {
+          anyFallback = res.fallbackReason;
+        }
       }
+
+      setItems(mergeScanResults(batches));
+      if (anyFallback) setFallbackNotice(anyFallback);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Shelf scan failed');
+      setScanError(err instanceof Error ? err.message : 'Shelf scan upload failed');
     } finally {
       setScanning(false);
     }
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = reader.result as string;
-      setPreviewUrl(dataUrl);
-      runScan(dataUrl, file.type || 'image/jpeg');
-    };
-    reader.readAsDataURL(file);
+  const handleSampleShelf = async () => {
+    setScanning(true);
+    setConfirmed(false);
+    setScanError(null);
+    setFallbackNotice(null);
+    try {
+      const res = await api.shelfScan({ demoMode });
+      setItems(res.items);
+      if (res.usedFallback && res.fallbackReason) {
+        setFallbackNotice(res.fallbackReason);
+      }
+    } catch (err) {
+      setScanError(err instanceof Error ? err.message : 'Sample shelf scan failed');
+    } finally {
+      setScanning(false);
+    }
   };
 
-  const handleSampleShelf = () => {
-    const sample = createSampleShelfDataUrl();
-    setPreviewUrl(sample);
-    // In sample mode, trigger scan (uses Gemini if key exists & PNG/JPEG, or clean fallback)
-    runScan(undefined, undefined);
-  };
-
-  const updateItem = (idx: number, patch: Partial<ShelfScanItem>) => {
+  const updateItem = (idx: number, patch: Partial<MergedShelfItem>) => {
     setItems((prev) =>
       prev.map((item, i) => (i === idx ? { ...item, ...patch } : item))
     );
@@ -121,106 +147,105 @@ export const ShelfScanZone: React.FC = () => {
     return prod ? item.estimatedCount <= prod.reorderLevel : false;
   });
 
+  const duplicateCount = items.filter((i) => i.possibleDuplicate).length;
+
   return (
     <div className="space-y-4">
-      <div className="rounded-2xl bg-white border border-slate-200 p-4 sm:p-6 shadow-sm">
-        <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
-          <div>
-            <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-              <Camera className="w-5 h-5 text-teal-700" />
-              Shelf Scan (Gemini Vision)
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-              Upload or snap a shelf photo. Counts are labeled <strong>Estimated</strong> for you to review.
-            </p>
-          </div>
-          <span className="inline-flex items-center gap-1 text-[11px] text-slate-500 bg-slate-100 px-2.5 py-1 rounded-full">
-            <ShieldCheck className="w-3.5 h-3.5 text-teal-700" />
-            Images processed only for counting
-          </span>
-        </div>
-
-        <div className="flex flex-wrap gap-3">
-          <label className="inline-flex items-center gap-2 px-4 py-3 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-bold text-sm cursor-pointer shadow-sm transition">
-            <Upload className="w-4 h-4" />
-            Upload / Snap Shelf Photo
-            <input
-              type="file"
-              accept="image/*"
-              capture="environment"
-              onChange={handleFileChange}
-              className="hidden"
-            />
-          </label>
-
-          <button
-            onClick={handleSampleShelf}
-            disabled={scanning}
-            className="inline-flex items-center gap-2 px-4 py-3 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 font-bold text-sm transition cursor-pointer"
-          >
-            <Sparkles className="w-4 h-4" />
-            Try Sample Kirana Shelf
-          </button>
-        </div>
-
-        {previewUrl && (
-          <div className="mt-4">
-            <img
-              src={previewUrl}
-              alt="Shelf preview"
-              className="max-h-56 rounded-xl border border-slate-200 object-contain bg-slate-50"
-            />
-          </div>
-        )}
+      {/* Sub-mode switcher: Shelf Scan vs Invoice Scan */}
+      <div className="flex gap-2 bg-[#141B24] border border-[#243041] p-1 rounded-[12px] w-full sm:w-fit">
+        <button
+          onClick={() => setMode('shelf')}
+          className={`flex-1 sm:flex-initial min-h-[48px] px-4 py-2 rounded-[10px] text-sm font-bold transition cursor-pointer ${
+            mode === 'shelf'
+              ? 'bg-[#2EE6A6] text-[#0B0F14]'
+              : 'text-[#93A1B3] hover:text-[#F4F7FA]'
+          }`}
+        >
+          Shelf Scan
+        </button>
+        <button
+          onClick={() => setMode('invoice')}
+          className={`flex-1 sm:flex-initial min-h-[48px] px-4 py-2 rounded-[10px] text-sm font-bold transition cursor-pointer ${
+            mode === 'invoice'
+              ? 'bg-[#2EE6A6] text-[#0B0F14]'
+              : 'text-[#93A1B3] hover:text-[#F4F7FA]'
+          }`}
+        >
+          Invoice Scan
+        </button>
       </div>
 
-      {scanning && (
-        <div className="rounded-2xl bg-white border border-slate-200 p-6 space-y-3 animate-pulse">
-          <div className="h-5 bg-slate-200 rounded w-1/3" />
-          <div className="h-12 bg-slate-100 rounded-xl" />
-          <div className="h-12 bg-slate-100 rounded-xl" />
-          <div className="h-12 bg-slate-100 rounded-xl" />
-        </div>
-      )}
-
-      {!scanning && items.length > 0 && (
-        <div className="rounded-2xl bg-white border border-slate-200 p-4 sm:p-6 shadow-sm space-y-4">
+      {mode === 'invoice' ? (
+        <InvoiceScanPanel />
+      ) : (
+        <>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="text-base font-bold text-slate-900">
-                Review Estimated Shelf Counts
-              </h3>
-              <p className="text-xs text-slate-500">
-                Edit any count before confirming stock update.
-              </p>
-            </div>
-            {lowStockAlerts.length > 0 && (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-100 text-rose-800 text-xs font-bold">
-                <AlertTriangle className="w-3.5 h-3.5" />
-                {lowStockAlerts.length} Low-Stock Alert{lowStockAlerts.length > 1 ? 's' : ''}
-              </span>
-            )}
+            <h2 className="font-heading text-xl font-bold text-[#F4F7FA] flex items-center gap-2">
+              <Camera className="w-5 h-5 text-[#2EE6A6]" />
+              Shelf Scan (Gemini Vision)
+            </h2>
+            <span className="inline-flex items-center gap-1.5 text-xs text-[#93A1B3] bg-[#141B24] border border-[#243041] px-3 py-1.5 rounded-full">
+              <ShieldCheck className="w-3.5 h-3.5 text-[#2EE6A6]" />
+              Processed in memory only
+            </span>
           </div>
 
-          {fallbackNotice && (
-            <div className="text-xs bg-amber-50 text-amber-900 border border-amber-200 rounded-xl px-3 py-2 flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600" />
-              <span>{fallbackNotice}</span>
+          <CameraCaptureCard
+            title="Capture Shelf Photos"
+            subtitle="Take 1 or more shelf photos. Rotate or crop before analyzing; counts are labeled Estimated."
+            allowMultiple
+            scanning={scanning}
+            error={scanError}
+            onAnalyze={handleAnalyzePhotos}
+            onSample={handleSampleShelf}
+            sampleLabel="Try Sample Shelf"
+          />
+
+          {scanning && (
+            <div className="rounded-[16px] bg-[#141B24] border border-[#243041] p-6 space-y-3 animate-pulse">
+              <div className="flex items-center gap-2 text-sm text-[#2EE6A6] font-semibold">
+                <ScanLine className="w-4 h-4" />
+                Counting shelf items...
+              </div>
+              <div className="h-14 bg-[#0B0F14] rounded-[12px] border border-[#243041]" />
+              <div className="h-14 bg-[#0B0F14] rounded-[12px] border border-[#243041]" />
             </div>
           )}
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50 text-slate-600 text-xs uppercase">
-                <tr>
-                  <th className="px-3 py-2.5">Detected Item</th>
-                  <th className="px-3 py-2.5">Matched Store Product</th>
-                  <th className="px-3 py-2.5">Estimated Count</th>
-                  <th className="px-3 py-2.5">Confidence</th>
-                  <th className="px-3 py-2.5">Alert</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
+          {!scanning && items.length > 0 && (
+            <div className="rounded-[16px] bg-[#141B24] border border-[#243041] p-4 sm:p-5 shadow-lg space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-heading text-base font-bold text-[#F4F7FA]">
+                    Editable Results (Estimated Counts)
+                  </h3>
+                  <p className="text-xs text-[#93A1B3]">
+                    Review and edit counts before confirming stock update.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {duplicateCount > 0 && (
+                    <span className="px-3 py-1 rounded-full bg-[#FFB020]/15 text-[#FFB020] text-xs font-bold">
+                      {duplicateCount} possible duplicate{duplicateCount > 1 ? 's' : ''}
+                    </span>
+                  )}
+                  {lowStockAlerts.length > 0 && (
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FF5C6C]/15 text-[#FF5C6C] text-xs font-bold tabular-nums">
+                      <AlertTriangle className="w-3.5 h-3.5" />
+                      {lowStockAlerts.length} Low-Stock
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {fallbackNotice && (
+                <div className="text-xs bg-[#FFB020]/10 text-[#FFB020] border border-[#FFB020]/30 rounded-[12px] px-3 py-2 flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  <span>{fallbackNotice}</span>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {items.map((item, idx) => {
                   const matchedProd = snapshot.products.find(
                     (p) => p.id === item.matchedProductId
@@ -230,11 +255,34 @@ export const ShelfScanZone: React.FC = () => {
                     : false;
 
                   return (
-                    <tr key={idx}>
-                      <td className="px-3 py-2.5 font-medium text-slate-900">
-                        {item.name}
-                      </td>
-                      <td className="px-3 py-2.5">
+                    <div
+                      key={idx}
+                      className={`rounded-[12px] bg-[#0B0F14] border p-3.5 space-y-3 ${
+                        item.possibleDuplicate ? 'border-[#FFB020]/50' : 'border-[#243041]'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="font-semibold text-base text-[#F4F7FA]">
+                            {item.name}
+                          </div>
+                          <div className="text-xs text-[#93A1B3] tabular-nums">
+                            Confidence: {Math.round(item.confidence * 100)}%
+                            {item.possibleDuplicate && ' • Possible duplicate across photos'}
+                          </div>
+                        </div>
+                        {isLow ? (
+                          <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#FF5C6C]/15 text-[#FF5C6C]">
+                            Low (min {matchedProd?.reorderLevel})
+                          </span>
+                        ) : (
+                          <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#2EE6A6]/15 text-[#2EE6A6]">
+                            OK
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex flex-col sm:flex-row gap-2">
                         <select
                           value={item.matchedProductId || ''}
                           onChange={(e) =>
@@ -242,7 +290,7 @@ export const ShelfScanZone: React.FC = () => {
                               matchedProductId: e.target.value || null,
                             })
                           }
-                          className="w-full max-w-[240px] px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                          className="flex-1 min-h-[48px] px-3 py-2 rounded-[10px] border border-[#243041] text-sm bg-[#141B24] text-[#F4F7FA]"
                         >
                           <option value="">-- Unmatched --</option>
                           {snapshot.products.map((p) => (
@@ -251,11 +299,11 @@ export const ShelfScanZone: React.FC = () => {
                             </option>
                           ))}
                         </select>
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <div className="flex items-center gap-1.5">
+
+                        <div className="flex items-center gap-2">
                           <input
                             type="number"
+                            inputMode="numeric"
                             min={0}
                             value={item.estimatedCount}
                             onChange={(e) =>
@@ -263,64 +311,50 @@ export const ShelfScanZone: React.FC = () => {
                                 estimatedCount: Math.max(0, Number(e.target.value) || 0),
                               })
                             }
-                            className="w-20 px-2.5 py-1.5 rounded-lg border border-slate-300 text-sm font-bold"
+                            className="w-24 min-h-[48px] px-2.5 py-2 rounded-[10px] border border-[#243041] bg-[#141B24] text-[#F4F7FA] text-base font-bold text-center tabular-nums"
                           />
-                          <span className="text-[11px] font-semibold text-slate-400">
+                          <span className="text-xs font-semibold text-[#93A1B3]">
                             est.
                           </span>
                         </div>
-                      </td>
-                      <td className="px-3 py-2.5 text-xs font-semibold text-slate-600">
-                        {Math.round(item.confidence * 100)}%
-                      </td>
-                      <td className="px-3 py-2.5">
-                        {isLow ? (
-                          <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-700">
-                            Low (min {matchedProd?.reorderLevel})
-                          </span>
-                        ) : (
-                          <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700">
-                            OK
-                          </span>
-                        )}
-                      </td>
-                    </tr>
+                      </div>
+                    </div>
                   );
                 })}
-              </tbody>
-            </table>
-          </div>
+              </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-            <button
-              onClick={handleConfirmStock}
-              disabled={saving}
-              className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-bold text-sm shadow-sm disabled:opacity-50 cursor-pointer"
-            >
-              <CheckCircle2 className="w-4 h-4" />
-              {saving ? 'Updating Stock...' : 'Confirm & Update Stock'}
-            </button>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
+                <button
+                  onClick={handleConfirmStock}
+                  disabled={saving}
+                  className="w-full sm:w-auto min-h-[48px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-[12px] bg-[#2EE6A6] hover:bg-[#2EE6A6]/90 text-[#0B0F14] font-bold text-base disabled:opacity-50 cursor-pointer"
+                >
+                  <CheckCircle2 className="w-5 h-5" />
+                  {saving ? 'Updating Stock...' : 'Confirm & Update Stock'}
+                </button>
 
-            {confirmed && (
-              <div className="flex items-center gap-3">
-                <span className="text-sm font-semibold text-emerald-700">
-                  Stock &amp; Health Score updated!
-                </span>
-                {liveDemoStep === 1 && (
-                  <button
-                    onClick={() => {
-                      setLiveDemoStep(2);
-                      setActiveZone('talk');
-                    }}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs cursor-pointer"
-                  >
-                    Next: Voice Billing <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
+                {confirmed && (
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-sm font-semibold text-[#2EE6A6]">
+                      Stock &amp; Health Score updated!
+                    </span>
+                    {liveDemoStep === 1 && (
+                      <button
+                        onClick={() => {
+                          setLiveDemoStep(2);
+                          setActiveZone('talk');
+                        }}
+                        className="min-h-[48px] inline-flex items-center gap-1.5 px-4 py-2 rounded-[12px] bg-[#7C6CFF] text-[#F4F7FA] font-bold text-sm cursor-pointer"
+                      >
+                        Next: Voice Billing <ArrowRight className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
-            )}
-          </div>
-        </div>
+            </div>
+          )}
+        </>
       )}
     </div>
   );

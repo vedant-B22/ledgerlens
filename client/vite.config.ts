@@ -2,8 +2,14 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import path from 'node:path';
 
 export default defineConfig({
+  resolve: {
+    alias: {
+      '@biztwin/shared': path.resolve(__dirname, '../shared/src/index.ts'),
+    },
+  },
   plugins: [
     react(),
     tailwindcss(),
@@ -30,6 +36,7 @@ export default defineConfig({
   ],
   server: {
     port: 5173,
+    allowedHosts: true,
     proxy: {
       '/api': {
         target: 'http://localhost:3001',

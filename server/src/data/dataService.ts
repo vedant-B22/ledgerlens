@@ -4,13 +4,16 @@ import { fileURLToPath } from 'node:url';
 import admin from 'firebase-admin';
 import type {
   Customer,
+  InvoiceLineItem,
   PaymentStatus,
   Product,
+  PurchaseRateEntry,
   Review,
   Sale,
   SaleItem,
   ShopProfile,
   ShopSnapshot,
+  SupplierInvoice,
 } from '@biztwin/shared';
 import { env, isFirebaseConfigured } from '../config/env.js';
 import { createSeedSnapshot } from './seedData.js';
@@ -90,25 +93,35 @@ class DataService {
   async getSnapshot(): Promise<ShopSnapshot> {
     if (this.mode === 'firebase' && this.firestore) {
       const db = this.firestore;
-      const [prodSnap, salesSnap, custSnap, revSnap, profileDoc] = await Promise.all([
-        db.collection('products').get(),
-        db.collection('sales').orderBy('createdAt', 'desc').get(),
-        db.collection('customers').get(),
-        db.collection('reviews').orderBy('date', 'desc').get(),
-        db.collection('shopProfile').doc('default').get(),
-      ]);
+      const [prodSnap, salesSnap, custSnap, revSnap, invSnap, rateSnap, profileDoc] =
+        await Promise.all([
+          db.collection('products').get(),
+          db.collection('sales').orderBy('createdAt', 'desc').get(),
+          db.collection('customers').get(),
+          db.collection('reviews').orderBy('date', 'desc').get(),
+          db.collection('invoices').orderBy('confirmedAt', 'desc').get(),
+          db.collection('purchaseRates').orderBy('date', 'desc').get(),
+          db.collection('shopProfile').doc('default').get(),
+        ]);
 
       if (prodSnap.empty) {
         await this.resetDemoData();
         return this.getSnapshot();
       }
 
+      const profileData = profileDoc.data() as
+        | (ShopProfile & { priceAlertThresholdPct?: number })
+        | undefined;
+
       return {
-        shopProfile: (profileDoc.data() as ShopProfile) || createSeedSnapshot().shopProfile,
+        shopProfile: profileData || createSeedSnapshot().shopProfile,
         products: prodSnap.docs.map((d) => d.data() as Product),
         sales: salesSnap.docs.map((d) => d.data() as Sale),
         customers: custSnap.docs.map((d) => d.data() as Customer),
         reviews: revSnap.docs.map((d) => d.data() as Review),
+        invoices: invSnap.docs.map((d) => d.data() as SupplierInvoice),
+        purchaseRates: rateSnap.docs.map((d) => d.data() as PurchaseRateEntry),
+        priceAlertThresholdPct: profileData?.priceAlertThresholdPct ?? 10,
       };
     }
 
@@ -120,7 +133,7 @@ class DataService {
 
     if (this.mode === 'firebase' && this.firestore) {
       const db = this.firestore;
-      const collections = ['products', 'sales', 'customers', 'reviews'];
+      const collections = ['products', 'sales', 'customers', 'reviews', 'invoices', 'purchaseRates'];
       for (const col of collections) {
         const snap = await db.collection(col).get();
         const batch = db.batch();
@@ -133,7 +146,12 @@ class DataService {
       seeded.sales.forEach((s) => writeBatch.set(db.collection('sales').doc(s.id), s));
       seeded.customers.forEach((c) => writeBatch.set(db.collection('customers').doc(c.id), c));
       seeded.reviews.forEach((r) => writeBatch.set(db.collection('reviews').doc(r.id), r));
-      writeBatch.set(db.collection('shopProfile').doc('default'), seeded.shopProfile);
+      (seeded.invoices || []).forEach((inv) => writeBatch.set(db.collection('invoices').doc(inv.id), inv));
+      (seeded.purchaseRates || []).forEach((pr) => writeBatch.set(db.collection('purchaseRates').doc(pr.id), pr));
+      writeBatch.set(db.collection('shopProfile').doc('default'), {
+        ...seeded.shopProfile,
+        priceAlertThresholdPct: seeded.priceAlertThresholdPct ?? 10,
+      });
       await writeBatch.commit();
       return seeded;
     }
@@ -296,6 +314,167 @@ class DataService {
       this.saveLocal(this.localData);
     }
     return review;
+  }
+
+  async confirmInvoice(input: {
+    supplierName: string;
+    invoiceNumber: string;
+    invoiceDate: string;
+    items: InvoiceLineItem[];
+    subtotal: number;
+    taxTotal: number;
+    total: number;
+  }): Promise<{ invoice: SupplierInvoice; snapshot: ShopSnapshot }> {
+    const snapshot = await this.getSnapshot();
+    const computedTotal =
+      Math.round(input.items.reduce((s, i) => s + i.lineTotal, 0) * 100) / 100;
+
+    const invoice: SupplierInvoice = {
+      id: `inv-${Date.now()}`,
+      supplierName: input.supplierName.trim(),
+      invoiceNumber: input.invoiceNumber.trim(),
+      invoiceDate: input.invoiceDate,
+      items: input.items,
+      subtotal: input.subtotal,
+      taxTotal: input.taxTotal,
+      total: input.total,
+      computedTotal,
+      totalMismatch: Math.abs(computedTotal - input.total) > 1,
+      confirmedAt: new Date().toISOString(),
+    };
+
+    const newRates: PurchaseRateEntry[] = [];
+    for (const item of input.items) {
+      if (!item.productId) continue;
+      const prod = snapshot.products.find((p) => p.id === item.productId);
+      if (prod) {
+        prod.stock += Math.max(0, Math.round(item.qty));
+        if (item.rate > 0) {
+          prod.cost = item.rate;
+        }
+        newRates.push({
+          id: `pr-${Date.now()}-${prod.id}`,
+          productId: prod.id,
+          productName: prod.name,
+          unit: item.unit || prod.unit || 'unit',
+          supplierName: invoice.supplierName,
+          rate: item.rate,
+          invoiceId: invoice.id,
+          date: invoice.invoiceDate,
+        });
+      }
+    }
+
+    snapshot.invoices = [invoice, ...(snapshot.invoices || [])];
+    snapshot.purchaseRates = [...newRates, ...(snapshot.purchaseRates || [])];
+
+    if (this.mode === 'firebase' && this.firestore) {
+      const db = this.firestore;
+      const batch = db.batch();
+      batch.set(db.collection('invoices').doc(invoice.id), invoice);
+      for (const r of newRates) {
+        batch.set(db.collection('purchaseRates').doc(r.id), r);
+      }
+      for (const item of input.items) {
+        if (!item.productId) continue;
+        const prod = snapshot.products.find((p) => p.id === item.productId);
+        if (prod) {
+          batch.update(db.collection('products').doc(prod.id), {
+            stock: prod.stock,
+            cost: prod.cost,
+          });
+        }
+      }
+      await batch.commit();
+    } else {
+      this.localData = snapshot;
+      this.saveLocal(this.localData);
+    }
+
+    return { invoice, snapshot };
+  }
+
+  async setPriceAlertThreshold(pct: number): Promise<ShopSnapshot> {
+    const snapshot = await this.getSnapshot();
+    const clean = Math.max(1, Math.min(100, Math.round(pct)));
+    snapshot.priceAlertThresholdPct = clean;
+
+    if (this.mode === 'firebase' && this.firestore) {
+      await this.firestore
+        .collection('shopProfile')
+        .doc('default')
+        .set({ priceAlertThresholdPct: clean }, { merge: true });
+    } else {
+      this.localData = snapshot;
+      this.saveLocal(this.localData);
+    }
+    return snapshot;
+  }
+
+  async updateProductExpiry(
+    productId: string,
+    patch: { expiryDate?: string | null; batchNumber?: string | null; removedFromSale?: boolean }
+  ): Promise<ShopSnapshot> {
+    const snapshot = await this.getSnapshot();
+    const prod = snapshot.products.find((p) => p.id === productId);
+    if (prod) {
+      if (patch.expiryDate !== undefined) prod.expiryDate = patch.expiryDate;
+      if (patch.batchNumber !== undefined) prod.batchNumber = patch.batchNumber;
+      if (patch.removedFromSale !== undefined) prod.removedFromSale = patch.removedFromSale;
+    }
+
+    if (this.mode === 'firebase' && this.firestore && prod) {
+      await this.firestore.collection('products').doc(prod.id).update({
+        expiryDate: prod.expiryDate ?? null,
+        batchNumber: prod.batchNumber ?? null,
+        removedFromSale: Boolean(prod.removedFromSale),
+      });
+    } else {
+      this.localData = snapshot;
+      this.saveLocal(this.localData);
+    }
+    return snapshot;
+  }
+
+  async recordCustomerCreditOrPayment(
+    customerId: string,
+    input: { type: 'credit' | 'payment'; amount: number; dueDate?: string | null; note?: string }
+  ): Promise<ShopSnapshot> {
+    const snapshot = await this.getSnapshot();
+    const cust = snapshot.customers.find((c) => c.id === customerId);
+    if (!cust) throw new Error('Customer not found');
+
+    const amt = Math.max(0, Math.round(input.amount));
+    if (input.type === 'payment') {
+      cust.dueAmount = Math.max(0, cust.dueAmount - amt);
+      cust.payments = [
+        {
+          id: `pay-${Date.now()}`,
+          amount: amt,
+          date: new Date().toISOString().slice(0, 10),
+          note: input.note || 'Part payment',
+        },
+        ...(cust.payments || []),
+      ];
+      if (cust.dueAmount === 0) {
+        cust.dueSince = null;
+      }
+    } else {
+      cust.dueAmount += amt;
+      if (!cust.dueSince) cust.dueSince = new Date().toISOString().slice(0, 10);
+      if (input.dueDate !== undefined) cust.dueDate = input.dueDate;
+    }
+    if (input.dueDate !== undefined) {
+      cust.dueDate = input.dueDate;
+    }
+
+    if (this.mode === 'firebase' && this.firestore) {
+      await this.firestore.collection('customers').doc(cust.id).set(cust, { merge: true });
+    } else {
+      this.localData = snapshot;
+      this.saveLocal(this.localData);
+    }
+    return snapshot;
   }
 }
 

@@ -1,8 +1,108 @@
 @import "tailwindcss";
 
 @layer base {
+  :root {
+    --bg-canvas: #0B0F14;
+    --bg-card: #141B24;
+    --border-subtle: #243041;
+    --accent-primary: #2EE6A6;
+    --accent-ai: #7C6CFF;
+    --accent-warning: #FFB020;
+    --accent-danger: #FF5C6C;
+    --text-primary: #F4F7FA;
+    --text-muted: #93A1B3;
+  }
+
+  html, body {
+    overflow-x: hidden;
+    font-size: 16px;
+  }
+
   body {
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background-color: #0B0F14;
+    color: #F4F7FA;
     -webkit-tap-highlight-color: transparent;
+  }
+
+  h1, h2, h3, h4, .font-heading {
+    font-family: 'Space Grotesk', 'Inter', sans-serif;
+    letter-spacing: -0.02em;
+  }
+
+  /* Prevent iOS zoom on input focus */
+  input, select, textarea {
+    font-size: 16px;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  *:focus-visible {
+    outline: 2px solid #2EE6A6;
+    outline-offset: 2px;
+  }
+}
+
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+
+/* Subtle lens motif & animations */
+.lens-glow {
+  background: radial-gradient(circle at 50% 0%, rgba(46, 230, 166, 0.08), transparent 60%),
+              radial-gradient(circle at 85% 15%, rgba(124, 108, 255, 0.08), transparent 45%);
+}
+
+@keyframes scanSweep {
+  0% {
+    top: 4%;
+    opacity: 0.2;
+  }
+  15% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    top: 94%;
+    opacity: 0.2;
+  }
+}
+
+.animate-scan-line {
+  animation: scanSweep 2.4s ease-in-out infinite;
+}
+
+@keyframes wavePulse {
+  0%, 100% {
+    transform: scaleY(0.35);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+.animate-wave-bar {
+  animation: wavePulse 0.9s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-scan-line,
+  .animate-wave-bar,
+  .animate-pulse,
+  .animate-spin {
+    animation: none !important;
+  }
+  * {
+    transition-duration: 0.01ms !important;
   }
 }

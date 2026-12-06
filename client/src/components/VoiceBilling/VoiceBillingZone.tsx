@@ -11,6 +11,7 @@ import {
   Plus,
   Trash2,
   ShieldCheck,
+  Receipt,
 } from 'lucide-react';
 import type { MatchedBill, MatchedBillLine, PaymentStatus, Sale } from '@biztwin/shared';
 import { useBizTwin } from '../../context/BizTwinContext';
@@ -106,9 +107,7 @@ export const VoiceBillingZone: React.FC = () => {
 
   const recalcBill = (lines: MatchedBillLine[], patch?: Partial<MatchedBill>) => {
     const total = lines.reduce((sum, l) => sum + l.lineTotal, 0);
-    setBill((prev) =>
-      prev ? { ...prev, ...patch, lines, total } : null
-    );
+    setBill((prev) => (prev ? { ...prev, ...patch, lines, total } : null));
   };
 
   const updateLineProduct = (idx: number, productId: string) => {
@@ -205,57 +204,73 @@ export const VoiceBillingZone: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-2xl bg-white border border-slate-200 p-4 sm:p-6 shadow-sm space-y-4">
+      <div className="rounded-[16px] bg-[#141B24] border border-[#243041] p-4 sm:p-6 shadow-lg space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
-            <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-              <Mic className="w-5 h-5 text-sky-700" />
+            <h2 className="font-heading text-xl font-bold text-[#F4F7FA] flex items-center gap-2">
+              <Mic className="w-5 h-5 text-[#2EE6A6]" />
               Voice Billing (Gemini Audio)
             </h2>
-            <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+            <p className="text-xs sm:text-sm text-[#93A1B3] mt-0.5">
               Speak in Hinglish or English — e.g. &ldquo;2 Maggi, 1 Parle-G aur ek Amul milk, Ramesh ko udhaar&rdquo;.
             </p>
           </div>
-          <span className="inline-flex items-center gap-1 text-[11px] text-slate-500 bg-slate-100 px-2.5 py-1 rounded-full">
-            <ShieldCheck className="w-3.5 h-3.5 text-teal-700" />
+          <span className="inline-flex items-center gap-1.5 text-[11px] text-[#93A1B3] bg-[#0B0F14] border border-[#243041] px-3 py-1.5 rounded-full">
+            <ShieldCheck className="w-3.5 h-3.5 text-[#2EE6A6]" />
             Raw audio is never stored
           </span>
         </div>
 
-        {/* Mic + Quick Text Fallback */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+        {/* Large Mic Button + Waveform */}
+        <div className="flex flex-col items-center justify-center py-4 rounded-[16px] bg-[#0B0F14] border border-[#243041] gap-4 px-4">
           <button
             onClick={recording ? stopRecording : startRecording}
             disabled={parsing}
-            className={`inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl font-bold text-sm shadow-sm transition cursor-pointer ${
+            className={`w-20 h-20 rounded-full flex items-center justify-center transition duration-200 cursor-pointer shadow-lg ${
               recording
-                ? 'bg-rose-600 hover:bg-rose-700 text-white animate-pulse'
-                : 'bg-sky-700 hover:bg-sky-800 text-white'
+                ? 'bg-[#FF5C6C] text-[#F4F7FA] shadow-[#FF5C6C]/30 scale-105'
+                : 'bg-[#2EE6A6] hover:bg-[#2EE6A6]/90 text-[#0B0F14] shadow-[#2EE6A6]/25'
             }`}
+            aria-label={recording ? 'Stop recording' : 'Tap to speak order'}
           >
-            {recording ? (
-              <>
-                <Square className="w-4 h-4" /> Stop Recording
-              </>
-            ) : (
-              <>
-                <Mic className="w-4 h-4" /> Tap to Speak Order
-              </>
-            )}
+            {recording ? <Square className="w-7 h-7" /> : <Mic className="w-8 h-8" />}
           </button>
 
-          <div className="flex-1 flex gap-2">
+          {/* Animated Waveform */}
+          <div className="flex items-center gap-1.5 h-7" aria-hidden="true">
+            {[0, 1, 2, 3, 4, 5, 6, 7, 8].map((bar) => (
+              <span
+                key={bar}
+                className={`w-1.5 rounded-full transition-all ${
+                  recording || parsing
+                    ? 'h-6 bg-[#2EE6A6] animate-wave-bar'
+                    : 'h-2 bg-[#243041]'
+                }`}
+                style={{ animationDelay: `${bar * 90}ms` }}
+              />
+            ))}
+          </div>
+
+          <div className="text-xs font-medium text-[#93A1B3]">
+            {recording
+              ? 'Listening... Tap square to stop & parse'
+              : parsing
+                ? 'Parsing order with Gemini...'
+                : 'Tap mic to speak, or type Hinglish order below'}
+          </div>
+
+          <div className="w-full max-w-xl flex gap-2">
             <input
               type="text"
               value={textInput}
               onChange={(e) => setTextInput(e.target.value)}
               placeholder="Or type Hinglish order..."
-              className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+              className="flex-1 min-h-[44px] px-3.5 py-2 rounded-[12px] border border-[#243041] bg-[#141B24] text-[#F4F7FA] text-sm"
             />
             <button
               onClick={() => parseOrder({ textFallback: textInput })}
               disabled={parsing || !textInput.trim()}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 font-bold text-sm transition cursor-pointer shrink-0"
+              className="min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 rounded-[12px] bg-[#7C6CFF] hover:bg-[#7C6CFF]/90 text-[#F4F7FA] font-bold text-sm transition duration-200 cursor-pointer shrink-0"
             >
               <Sparkles className="w-4 h-4" />
               Parse
@@ -265,36 +280,37 @@ export const VoiceBillingZone: React.FC = () => {
       </div>
 
       {parsing && (
-        <div className="rounded-2xl bg-white border border-slate-200 p-6 space-y-3 animate-pulse">
-          <div className="h-5 bg-slate-200 rounded w-1/3" />
-          <div className="h-24 bg-slate-100 rounded-xl" />
+        <div className="rounded-[16px] bg-[#141B24] border border-[#243041] p-6 space-y-3 animate-pulse">
+          <div className="h-5 bg-[#243041] rounded w-1/3" />
+          <div className="h-24 bg-[#0B0F14] rounded-[12px]" />
         </div>
       )}
 
       {!parsing && bill && !savedSale && (
-        <div className="rounded-2xl bg-white border border-slate-200 p-4 sm:p-6 shadow-sm space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="rounded-[16px] bg-[#141B24] border border-[#243041] p-4 sm:p-6 shadow-lg space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-dashed border-[#243041]">
             <div>
-              <h3 className="text-base font-bold text-slate-900">
-                Editable Bill Preview
+              <h3 className="font-heading text-base font-bold text-[#F4F7FA] flex items-center gap-2">
+                <Receipt className="w-4 h-4 text-[#2EE6A6]" />
+                Receipt Preview (Editable)
               </h3>
               {transcript && (
-                <p className="text-xs text-slate-500 italic">
+                <p className="text-xs text-[#93A1B3] italic mt-0.5">
                   Heard: &ldquo;{transcript}&rdquo;
                 </p>
               )}
             </div>
             <button
               onClick={addEmptyLine}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold cursor-pointer"
+              className="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 rounded-[12px] bg-[#0B0F14] hover:bg-[#243041] border border-[#243041] text-[#F4F7FA] text-xs font-semibold cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" /> Add Item
             </button>
           </div>
 
           {fallbackNotice && (
-            <div className="text-xs bg-amber-50 text-amber-900 border border-amber-200 rounded-xl px-3 py-2 flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600" />
+            <div className="text-xs bg-[#FFB020]/10 text-[#FFB020] border border-[#FFB020]/30 rounded-[12px] px-3 py-2 flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
               <span>{fallbackNotice}</span>
             </div>
           )}
@@ -303,12 +319,12 @@ export const VoiceBillingZone: React.FC = () => {
             {bill.lines.map((line, idx) => (
               <div
                 key={idx}
-                className="flex flex-wrap sm:flex-nowrap items-center gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200"
+                className="flex flex-wrap sm:flex-nowrap items-center gap-2 p-2.5 rounded-[12px] bg-[#0B0F14] border border-[#243041]"
               >
                 <select
                   value={line.productId || ''}
                   onChange={(e) => updateLineProduct(idx, e.target.value)}
-                  className="flex-1 min-w-[180px] px-2.5 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+                  className="flex-1 min-w-[180px] min-h-[44px] px-3 py-2 rounded-[10px] border border-[#243041] text-sm bg-[#141B24] text-[#F4F7FA]"
                 >
                   <option value="">-- Select Product --</option>
                   {snapshot.products.map((p) => (
@@ -322,14 +338,14 @@ export const VoiceBillingZone: React.FC = () => {
                   min={1}
                   value={line.qty}
                   onChange={(e) => updateLineQty(idx, Number(e.target.value))}
-                  className="w-16 px-2.5 py-2 rounded-lg border border-slate-300 text-sm font-bold text-center bg-white"
+                  className="w-16 min-h-[44px] px-2.5 py-2 rounded-[10px] border border-[#243041] text-sm font-bold text-center bg-[#141B24] text-[#F4F7FA] tabular-nums"
                 />
-                <div className="w-20 text-right font-bold text-slate-900 text-sm">
+                <div className="w-20 text-right font-heading font-bold text-[#F4F7FA] text-sm tabular-nums">
                   ₹{line.lineTotal}
                 </div>
                 <button
                   onClick={() => removeLine(idx)}
-                  className="p-2 text-slate-400 hover:text-rose-600 cursor-pointer"
+                  className="min-h-[44px] min-w-[44px] flex items-center justify-center text-[#93A1B3] hover:text-[#FF5C6C] cursor-pointer"
                   title="Remove line"
                 >
                   <Trash2 className="w-4 h-4" />
@@ -338,10 +354,9 @@ export const VoiceBillingZone: React.FC = () => {
             ))}
           </div>
 
-          {/* Payment Type & Customer */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">
+              <label className="block text-xs font-semibold text-[#93A1B3] mb-1.5">
                 Payment Mode
               </label>
               <div className="flex gap-2">
@@ -350,13 +365,13 @@ export const VoiceBillingZone: React.FC = () => {
                     key={mode}
                     type="button"
                     onClick={() => setBill({ ...bill, paymentType: mode })}
-                    className={`flex-1 py-2 rounded-xl text-xs font-bold uppercase border cursor-pointer transition ${
+                    className={`flex-1 min-h-[44px] py-2 rounded-[12px] text-xs font-bold uppercase border cursor-pointer transition duration-200 ${
                       bill.paymentType === mode
-                        ? 'bg-teal-700 text-white border-teal-700'
-                        : 'bg-white text-slate-700 border-slate-300'
+                        ? 'bg-[#2EE6A6] text-[#0B0F14] border-[#2EE6A6]'
+                        : 'bg-[#0B0F14] text-[#93A1B3] border-[#243041]'
                     }`}
                   >
-                    {mode === 'credit' ? 'Udhaar (Credit)' : mode}
+                    {mode === 'credit' ? 'Udhaar' : mode}
                   </button>
                 ))}
               </div>
@@ -364,7 +379,7 @@ export const VoiceBillingZone: React.FC = () => {
 
             {bill.paymentType === 'credit' && (
               <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                <label className="block text-xs font-semibold text-[#93A1B3] mb-1.5">
                   Customer (for Udhaar)
                 </label>
                 <select
@@ -379,7 +394,7 @@ export const VoiceBillingZone: React.FC = () => {
                       customerName: cust ? cust.name : bill.customerName,
                     });
                   }}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+                  className="w-full min-h-[44px] px-3 py-2 rounded-[12px] border border-[#243041] text-sm bg-[#0B0F14] text-[#F4F7FA]"
                 >
                   <option value="">
                     {bill.customerName
@@ -396,14 +411,14 @@ export const VoiceBillingZone: React.FC = () => {
             )}
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-200">
-            <div className="text-xl font-extrabold text-slate-900">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-dashed border-[#243041]">
+            <div className="font-heading text-2xl font-bold text-[#F4F7FA] tabular-nums">
               Total: ₹{bill.total.toLocaleString('en-IN')}
             </div>
             <button
               onClick={handleConfirmSale}
               disabled={saving}
-              className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-bold text-sm shadow-sm disabled:opacity-50 cursor-pointer"
+              className="min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 rounded-[12px] bg-[#2EE6A6] hover:bg-[#2EE6A6]/90 text-[#0B0F14] font-bold text-sm disabled:opacity-50 cursor-pointer"
             >
               <CheckCircle2 className="w-4 h-4" />
               {saving ? 'Saving Bill...' : 'Confirm & Save Bill'}
@@ -413,30 +428,31 @@ export const VoiceBillingZone: React.FC = () => {
       )}
 
       {savedSale && (
-        <div className="rounded-2xl bg-white border-2 border-emerald-500 p-5 shadow-sm space-y-4">
+        <div className="rounded-[16px] bg-[#141B24] border border-[#2EE6A6]/50 p-5 shadow-lg space-y-4">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-emerald-700 font-bold">
+            <div className="flex items-center gap-2 text-[#2EE6A6] font-bold">
               <CheckCircle2 className="w-5 h-5" />
               Bill Saved! Stock &amp; Health Score Updated
             </div>
-            <span className="text-xs text-slate-500">
+            <span className="text-xs text-[#93A1B3] tabular-nums">
               #{savedSale.id.slice(-6)}
             </span>
           </div>
 
-          <div className="bg-slate-50 rounded-xl p-4 border border-slate-200 text-sm space-y-1.5">
-            <div className="font-bold text-slate-900">
+          {/* Receipt-style preview */}
+          <div className="bg-[#0B0F14] rounded-[12px] p-4 border border-dashed border-[#243041] text-sm space-y-2">
+            <div className="font-heading font-bold text-[#F4F7FA] text-center border-b border-dashed border-[#243041] pb-2">
               {snapshot.shopProfile.name}
             </div>
             {savedSale.items.map((item, i) => (
-              <div key={i} className="flex justify-between text-slate-700">
+              <div key={i} className="flex justify-between text-[#F4F7FA]/90">
                 <span>
                   {item.qty}× {item.name}
                 </span>
-                <span className="font-semibold">₹{item.total}</span>
+                <span className="font-semibold tabular-nums">₹{item.total}</span>
               </div>
             ))}
-            <div className="border-t border-slate-300 pt-2 flex justify-between font-extrabold text-base text-slate-900">
+            <div className="border-t border-dashed border-[#243041] pt-2 flex justify-between font-heading font-bold text-base text-[#2EE6A6] tabular-nums">
               <span>
                 Total ({savedSale.paymentStatus.toUpperCase()}
                 {savedSale.customerName ? ` • ${savedSale.customerName}` : ''})
@@ -448,7 +464,7 @@ export const VoiceBillingZone: React.FC = () => {
           <div className="flex flex-wrap items-center gap-3">
             <button
               onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-semibold cursor-pointer"
+              className="min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 rounded-[12px] bg-[#0B0F14] hover:bg-[#243041] border border-[#243041] text-[#F4F7FA] text-sm font-semibold cursor-pointer"
             >
               <Printer className="w-4 h-4" />
               Print Bill
@@ -457,7 +473,7 @@ export const VoiceBillingZone: React.FC = () => {
               href={buildWhatsAppUrl(shareText)}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold"
+              className="min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 rounded-[12px] bg-[#2EE6A6] hover:bg-[#2EE6A6]/90 text-[#0B0F14] text-sm font-bold"
             >
               <MessageCircle className="w-4 h-4" />
               Share on WhatsApp
@@ -468,7 +484,7 @@ export const VoiceBillingZone: React.FC = () => {
                   setLiveDemoStep(3);
                   setActiveZone('predict');
                 }}
-                className="ml-auto inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-sm cursor-pointer"
+                className="ml-auto min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 rounded-[12px] bg-[#7C6CFF] text-[#F4F7FA] font-bold text-sm cursor-pointer"
               >
                 Next: AI Boardroom <ArrowRight className="w-4 h-4" />
               </button>

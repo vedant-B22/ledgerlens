@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
-import { Package, Users, Receipt, Star, CheckCircle2, MessageCircle, Plus } from 'lucide-react';
+import { Package, Users, Receipt, Star, CheckCircle2, MessageCircle, Plus, TrendingUp, Clock } from 'lucide-react';
 import { useBizTwin } from '../../context/BizTwinContext';
 import { api } from '../../services/api';
 import { buildWhatsAppUrl } from '../../utils/whatsapp';
+import { PriceWatchPanel } from './PriceWatchPanel';
+import { ExpiryRescuePanel } from './ExpiryRescuePanel';
 
 export const ControlZone: React.FC = () => {
   const { snapshot, updateFromMutation, showToast } = useBizTwin();
-  const [tab, setTab] = useState<'inventory' | 'dues' | 'sales' | 'reviews'>('inventory');
+  const [tab, setTab] = useState<'inventory' | 'priceWatch' | 'expiry' | 'dues' | 'sales' | 'reviews'>('inventory');
   const [settlingId, setSettlingId] = useState<string | null>(null);
   const [reviewRating, setReviewRating] = useState<number>(5);
   const [reviewText, setReviewText] = useState<string>('');
@@ -45,17 +47,19 @@ export const ControlZone: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold text-slate-900">Control Center</h2>
-          <p className="text-xs text-slate-500">
-            Live inventory, customer udhaar, sales history, and reviews.
+          <h2 className="font-heading text-xl font-bold text-[#F4F7FA]">Control Center</h2>
+          <p className="text-xs text-[#93A1B3]">
+            Live inventory, credit book, sales history, and reviews.
           </p>
         </div>
-        <div className="flex gap-1.5 bg-slate-200/70 p-1 rounded-xl">
+        <div className="flex flex-wrap gap-1.5 bg-[#141B24] border border-[#243041] p-1 rounded-[12px]">
           {[
             { id: 'inventory', label: 'Stock', icon: Package },
-            { id: 'dues', label: 'Dues', icon: Users },
+            { id: 'priceWatch', label: 'Price Watch', icon: TrendingUp },
+            { id: 'expiry', label: 'Expiry Rescue', icon: Clock },
+            { id: 'dues', label: 'Credit Book', icon: Users },
             { id: 'sales', label: 'Sales', icon: Receipt },
             { id: 'reviews', label: 'Reviews', icon: Star },
           ].map((t) => {
@@ -65,10 +69,10 @@ export const ControlZone: React.FC = () => {
               <button
                 key={t.id}
                 onClick={() => setTab(t.id as typeof tab)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                className={`min-h-[44px] flex items-center gap-1.5 px-3 py-2 rounded-[10px] text-xs font-bold transition duration-200 cursor-pointer ${
                   active
-                    ? 'bg-white text-teal-800 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-[#2EE6A6] text-[#0B0F14]'
+                    : 'text-[#93A1B3] hover:text-[#F4F7FA]'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />
@@ -80,60 +84,63 @@ export const ControlZone: React.FC = () => {
       </div>
 
       {tab === 'inventory' && (
-        <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50 text-slate-600 text-xs uppercase">
-                <tr>
-                  <th className="px-4 py-3">Product</th>
-                  <th className="px-4 py-3">Category</th>
-                  <th className="px-4 py-3">Price</th>
-                  <th className="px-4 py-3">Stock</th>
-                  <th className="px-4 py-3">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {snapshot.products.map((p) => {
-                  const isOut = p.stock <= 0;
-                  const isLow = p.stock > 0 && p.stock <= p.reorderLevel;
-                  return (
-                    <tr key={p.id} className="hover:bg-slate-50/60">
-                      <td className="px-4 py-2.5 font-medium text-slate-900 flex items-center gap-2.5">
-                        {p.imageUrl && (
-                          <img
-                            src={p.imageUrl}
-                            alt={p.name}
-                            className="w-8 h-8 rounded-lg object-cover shrink-0"
-                          />
-                        )}
-                        <span>{p.name}</span>
-                      </td>
-                      <td className="px-4 py-2.5 text-slate-500 text-xs">{p.category}</td>
-                      <td className="px-4 py-2.5 font-semibold">₹{p.price}</td>
-                      <td className="px-4 py-2.5 font-bold">{p.stock}</td>
-                      <td className="px-4 py-2.5">
-                        {isOut ? (
-                          <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-rose-100 text-rose-700">
-                            Out of stock
-                          </span>
-                        ) : isLow ? (
-                          <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">
-                            Low (min {p.reorderLevel})
-                          </span>
-                        ) : (
-                          <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700">
-                            OK
-                          </span>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+          {snapshot.products.map((p) => {
+            const isOut = p.stock <= 0;
+            const isLow = p.stock > 0 && p.stock <= p.reorderLevel;
+            return (
+              <div
+                key={p.id}
+                className="bg-[#141B24] rounded-[16px] border border-[#243041] p-4 flex items-center justify-between gap-3"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  {p.imageUrl && (
+                    <img
+                      src={p.imageUrl}
+                      alt={p.name}
+                      className="w-11 h-11 rounded-[10px] object-cover shrink-0"
+                    />
+                  )}
+                  <div className="min-w-0">
+                    <div className="font-semibold text-sm text-[#F4F7FA] truncate">
+                      {p.name}
+                    </div>
+                    <div className="text-xs text-[#93A1B3]">
+                      {p.category} • ₹{p.price}
+                    </div>
+                  </div>
+                </div>
+                <div className="text-right shrink-0 space-y-1">
+                  <div className="font-heading text-lg font-bold text-[#F4F7FA] tabular-nums">
+                    {p.stock}
+                  </div>
+                  {p.removedFromSale ? (
+                    <span className="inline-block px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#FF5C6C]/15 text-[#FF5C6C]">
+                      Removed
+                    </span>
+                  ) : isOut ? (
+                    <span className="inline-block px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#FF5C6C]/15 text-[#FF5C6C]">
+                      Out
+                    </span>
+                  ) : isLow ? (
+                    <span className="inline-block px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#FFB020]/15 text-[#FFB020]">
+                      Low ({p.reorderLevel})
+                    </span>
+                  ) : (
+                    <span className="inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#2EE6A6]/15 text-[#2EE6A6]">
+                      OK
+                    </span>
+                  )}
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
+
+      {tab === 'priceWatch' && <PriceWatchPanel />}
+
+      {tab === 'expiry' && <ExpiryRescuePanel />}
 
       {tab === 'dues' && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -142,15 +149,15 @@ export const ControlZone: React.FC = () => {
             return (
               <div
                 key={c.id}
-                className="bg-white rounded-2xl border border-slate-200 p-4 flex items-center justify-between gap-3 shadow-sm"
+                className="bg-[#141B24] rounded-[16px] border border-[#243041] p-4 flex items-center justify-between gap-3 shadow-md"
               >
                 <div>
-                  <div className="font-bold text-slate-900">{c.name}</div>
-                  <div className="text-xs text-slate-500">
+                  <div className="font-heading font-bold text-[#F4F7FA]">{c.name}</div>
+                  <div className="text-xs text-[#93A1B3]">
                     {c.phone || 'No phone'} •{' '}
                     {c.dueSince ? `Due since ${c.dueSince}` : 'Clear'}
                   </div>
-                  <div className="mt-1.5 text-lg font-extrabold text-rose-600">
+                  <div className="mt-1.5 font-heading text-lg font-bold text-[#FFB020] tabular-nums">
                     ₹{c.dueAmount.toLocaleString('en-IN')}
                   </div>
                 </div>
@@ -160,7 +167,7 @@ export const ControlZone: React.FC = () => {
                       href={buildWhatsAppUrl(reminderText, c.phone)}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+                      className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-[12px] bg-[#2EE6A6] text-[#0B0F14] text-xs font-bold"
                     >
                       <MessageCircle className="w-3.5 h-3.5" />
                       Remind
@@ -168,7 +175,7 @@ export const ControlZone: React.FC = () => {
                     <button
                       onClick={() => handleSettle(c.id, c.dueAmount)}
                       disabled={settlingId === c.id}
-                      className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold cursor-pointer"
+                      className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-[12px] bg-[#0B0F14] hover:bg-[#243041] border border-[#243041] text-[#F4F7FA] text-xs font-semibold cursor-pointer"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       Mark Paid
@@ -182,14 +189,14 @@ export const ControlZone: React.FC = () => {
       )}
 
       {tab === 'sales' && (
-        <div className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 shadow-sm">
+        <div className="bg-[#141B24] rounded-[16px] border border-[#243041] divide-y divide-[#243041] shadow-md">
           {snapshot.sales.slice(0, 20).map((s) => (
             <div key={s.id} className="p-4 flex items-center justify-between gap-3">
               <div>
-                <div className="font-semibold text-sm text-slate-900">
+                <div className="font-semibold text-sm text-[#F4F7FA]">
                   {s.items.map((i) => `${i.qty}× ${i.name}`).join(', ')}
                 </div>
-                <div className="text-xs text-slate-500 mt-0.5">
+                <div className="text-xs text-[#93A1B3] mt-0.5">
                   {new Date(s.createdAt).toLocaleString('en-IN', {
                     dateStyle: 'medium',
                     timeStyle: 'short',
@@ -198,14 +205,16 @@ export const ControlZone: React.FC = () => {
                 </div>
               </div>
               <div className="text-right shrink-0">
-                <div className="font-bold text-slate-900">₹{s.total}</div>
+                <div className="font-heading font-bold text-[#F4F7FA] tabular-nums">
+                  ₹{s.total}
+                </div>
                 <span
-                  className={`text-[11px] font-bold uppercase px-2 py-0.5 rounded-full ${
+                  className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${
                     s.paymentStatus === 'credit'
-                      ? 'bg-amber-100 text-amber-800'
+                      ? 'bg-[#FFB020]/15 text-[#FFB020]'
                       : s.paymentStatus === 'upi'
-                        ? 'bg-sky-100 text-sky-800'
-                        : 'bg-emerald-100 text-emerald-800'
+                        ? 'bg-[#7C6CFF]/15 text-[#7C6CFF]'
+                        : 'bg-[#2EE6A6]/15 text-[#2EE6A6]'
                   }`}
                 >
                   {s.paymentStatus}
@@ -220,16 +229,16 @@ export const ControlZone: React.FC = () => {
         <div className="space-y-4">
           <form
             onSubmit={handleAddReview}
-            className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3"
+            className="bg-[#141B24] rounded-[16px] border border-[#243041] p-4 shadow-md space-y-3"
           >
-            <div className="text-sm font-bold text-slate-900">
+            <div className="text-sm font-bold text-[#F4F7FA]">
               Add New Customer Review (updates Health Score live)
             </div>
             <div className="flex flex-wrap gap-2 items-center">
               <select
                 value={reviewRating}
                 onChange={(e) => setReviewRating(Number(e.target.value))}
-                className="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+                className="min-h-[44px] px-3 py-2 rounded-[12px] border border-[#243041] text-sm bg-[#0B0F14] text-[#F4F7FA]"
               >
                 {[5, 4, 3, 2, 1].map((r) => (
                   <option key={r} value={r}>
@@ -242,12 +251,12 @@ export const ControlZone: React.FC = () => {
                 value={reviewText}
                 onChange={(e) => setReviewText(e.target.value)}
                 placeholder="e.g. Fresh milk and quick billing!"
-                className="flex-1 min-w-[200px] px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                className="flex-1 min-w-[200px] min-h-[44px] px-3.5 py-2 rounded-[12px] border border-[#243041] bg-[#0B0F14] text-[#F4F7FA] text-sm"
               />
               <button
                 type="submit"
                 disabled={submittingReview || !reviewText.trim()}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-sm font-semibold disabled:opacity-50 cursor-pointer"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 rounded-[12px] bg-[#2EE6A6] text-[#0B0F14] text-sm font-bold disabled:opacity-50 cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
                 Add
@@ -259,18 +268,18 @@ export const ControlZone: React.FC = () => {
             {snapshot.reviews.map((r) => (
               <div
                 key={r.id}
-                className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm"
+                className="bg-[#141B24] rounded-[16px] border border-[#243041] p-4 shadow-md"
               >
                 <div className="flex items-center justify-between mb-1">
-                  <span className="text-amber-500 font-bold text-sm">
+                  <span className="text-[#FFB020] font-bold text-sm">
                     {'★'.repeat(r.rating)}
                     {'☆'.repeat(5 - r.rating)}
                   </span>
-                  <span className="text-xs text-slate-400">
+                  <span className="text-xs text-[#93A1B3]">
                     {r.source} • {r.date}
                   </span>
                 </div>
-                <p className="text-sm text-slate-700">{r.text}</p>
+                <p className="text-sm text-[#F4F7FA]/90">{r.text}</p>
               </div>
             ))}
           </div>

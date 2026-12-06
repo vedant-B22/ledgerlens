@@ -14,11 +14,15 @@ export interface Product {
   id: string;
   name: string;
   category: string;
+  unit?: string;
   price: number;
   cost: number;
   stock: number;
   reorderLevel: number;
   imageUrl?: string;
+  expiryDate?: string | null;
+  batchNumber?: string | null;
+  removedFromSale?: boolean;
 }
 
 export interface SaleItem {
@@ -39,12 +43,21 @@ export interface Sale {
   createdAt: string;
 }
 
+export interface CustomerPayment {
+  id: string;
+  amount: number;
+  date: string;
+  note?: string;
+}
+
 export interface Customer {
   id: string;
   name: string;
   phone: string;
   dueAmount: number;
   dueSince: string | null;
+  dueDate?: string | null;
+  payments?: CustomerPayment[];
 }
 
 export interface Review {
@@ -62,12 +75,69 @@ export interface ShopProfile {
   language: 'English' | 'Hinglish';
 }
 
+export interface InvoiceLineItem {
+  rawName: string;
+  productId: string | null;
+  productName: string;
+  unit: string;
+  qty: number;
+  rate: number;
+  taxPct: number;
+  lineTotal: number;
+  uncertain?: boolean;
+}
+
+export interface SupplierInvoice {
+  id: string;
+  supplierName: string;
+  invoiceNumber: string;
+  invoiceDate: string;
+  items: InvoiceLineItem[];
+  subtotal: number;
+  taxTotal: number;
+  total: number;
+  computedTotal: number;
+  totalMismatch: boolean;
+  confirmedAt: string;
+  isSample?: boolean;
+}
+
+export interface InvoiceScanDraft {
+  supplierName: string;
+  invoiceNumber: string;
+  invoiceDate: string;
+  items: InvoiceLineItem[];
+  subtotal: number;
+  taxTotal: number;
+  total: number;
+  computedTotal: number;
+  totalMismatch: boolean;
+  duplicateWarning: string | null;
+  usedFallback?: boolean;
+  fallbackReason?: string;
+}
+
+export interface PurchaseRateEntry {
+  id: string;
+  productId: string;
+  productName: string;
+  unit: string;
+  supplierName: string;
+  rate: number;
+  invoiceId: string;
+  date: string;
+  isSample?: boolean;
+}
+
 export interface ShopSnapshot {
   shopProfile: ShopProfile;
   products: Product[];
   sales: Sale[];
   customers: Customer[];
   reviews: Review[];
+  invoices?: SupplierInvoice[];
+  purchaseRates?: PurchaseRateEntry[];
+  priceAlertThresholdPct?: number;
 }
 
 export interface HealthSubScore {

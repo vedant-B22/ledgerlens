@@ -55,39 +55,37 @@ export const RoadmapZone: React.FC<{ zone: 'compete' | 'practise' }> = ({ zone }
 
   return (
     <div className="space-y-6">
-      {/* Stretch Feature Preview */}
-      <div className="rounded-2xl bg-gradient-to-r from-slate-900 to-slate-800 text-white p-5 shadow-sm">
-        <div className="flex items-center gap-2 text-amber-300 text-xs font-bold uppercase tracking-wider mb-1">
+      <div className="rounded-[16px] bg-[#141B24] border border-[#7C6CFF]/40 p-5 shadow-lg">
+        <div className="flex items-center gap-2 text-[#7C6CFF] text-xs font-bold uppercase tracking-wider mb-1">
           <Sparkles className="w-4 h-4" />
           {isCompete ? 'Compete Zone (Stretch Preview)' : 'Practise Zone (Stretch Preview)'}
         </div>
-        <div className="flex items-start gap-3 mt-2">
-          <div className="p-2.5 rounded-xl bg-white/10 shrink-0">
+        <div className="flex items-start gap-3.5 mt-2">
+          <div className="p-2.5 rounded-[12px] bg-[#0B0F14] border border-[#243041] shrink-0">
             {isCompete ? (
-              <MapPin className="w-6 h-6 text-emerald-300" />
+              <MapPin className="w-6 h-6 text-[#2EE6A6]" />
             ) : (
-              <Swords className="w-6 h-6 text-sky-300" />
+              <Swords className="w-6 h-6 text-[#7C6CFF]" />
             )}
           </div>
           <div>
-            <h2 className="text-lg font-bold">
+            <h2 className="font-heading text-lg font-bold text-[#F4F7FA]">
               {isCompete ? 'Street Spy — Local Competitor Radar' : 'Bargain Arena — Practise Haggling'}
             </h2>
-            <p className="text-sm text-slate-300 mt-1">
+            <p className="text-sm text-[#93A1B3] mt-1">
               {isCompete
                 ? 'Analyze nearby kirana stores & gaps using Maps grounding and public info.'
                 : 'Practise handling tough price-bargaining customers with Gemini Live and get a negotiation score.'}
             </p>
-            <span className="inline-block mt-3 px-3 py-1 rounded-full bg-white/15 text-xs font-semibold text-amber-200">
+            <span className="inline-block mt-3 px-3 py-1 rounded-full bg-[#7C6CFF]/15 border border-[#7C6CFF]/30 text-xs font-semibold text-[#7C6CFF]">
               Coming Soon in Next Release
             </span>
           </div>
         </div>
       </div>
 
-      {/* Roadmap Cards */}
       <div>
-        <h3 className="text-base font-bold text-slate-900 mb-3">
+        <h3 className="font-heading text-base font-bold text-[#F4F7FA] mb-3">
           Ledgerlens Roadmap — Coming Soon
         </h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -96,19 +94,21 @@ export const RoadmapZone: React.FC<{ zone: 'compete' | 'practise' }> = ({ zone }
             return (
               <div
                 key={item.title}
-                className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm flex flex-col justify-between"
+                className="rounded-[16px] bg-[#141B24] border border-[#243041] p-4 shadow-md flex flex-col justify-between"
               >
                 <div>
                   <div className="flex items-center justify-between mb-2.5">
-                    <div className="p-2 rounded-xl bg-slate-100 text-slate-700">
+                    <div className="p-2 rounded-[10px] bg-[#0B0F14] border border-[#243041] text-[#2EE6A6]">
                       <Icon className="w-5 h-5" />
                     </div>
-                    <span className="text-[11px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                    <span className="text-[11px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-[#FFB020]/15 text-[#FFB020]">
                       Coming soon
                     </span>
                   </div>
-                  <h4 className="font-bold text-sm text-slate-900">{item.title}</h4>
-                  <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                  <h4 className="font-heading font-bold text-sm text-[#F4F7FA]">
+                    {item.title}
+                  </h4>
+                  <p className="text-xs text-[#93A1B3] mt-1 leading-relaxed">
                     {item.desc}
                   </p>
                 </div>
